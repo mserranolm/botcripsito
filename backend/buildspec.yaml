@@ -1,0 +1,24 @@
+version: 0.2
+
+phases:
+  pre_build:
+    commands:
+      - echo "Instalando Maven..."
+      - mvn --version
+      - echo "Compilando proyecto..."
+  build:
+    commands:
+      - echo "Compilando JAR..."
+      - mvn clean package -DskipTests
+      - echo "Build completado"
+  post_build:
+    commands:
+      - echo "Verificando JAR..."
+      - ls -lh target/*.jar
+      - echo "Build exitoso"
+
+artifacts:
+  files:
+    - target/*.jar
+  name: gkx-crypto-bot-artifacts
+

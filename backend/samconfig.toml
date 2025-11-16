@@ -1,0 +1,31 @@
+version = 0.1
+
+[default]
+[default.global.parameters]
+stack_name = "gkx-crypto-bot"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.deploy.parameters]
+capabilities = "CAPABILITY_IAM"
+confirm_changeset = true
+resolve_s3 = true
+region = "us-east-1"
+s3_prefix = "gkx-crypto-bot"
+parameter_overrides = [
+    "Symbol=BTCUSDT",
+    "TradeQuoteAmount=5.0",
+    "MaxDailyLossPct=2.0",
+    "MaxTradesPerDay=3",
+    "OpenAiModel=gpt-4.1-mini",
+    "OpenAiApiUrl=https://api.openai.com/v1/chat/completions"
+]
+
+[default.package.parameters]
+resolve_s3 = true
+
+[default.sync.parameters]
+watch = true
+

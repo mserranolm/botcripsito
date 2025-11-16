@@ -1,0 +1,189 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: GKX Crypto Bot - Backend Lambda para trading automatizado
+
+Globals:
+  Function:
+    Timeout: 60
+    MemorySize: 512
+    Runtime: java21
+    Architectures:
+      - arm64
+    SnapStart:
+      ApplyOn: PublishedVersions
+    Environment:
+      Variables:
+        SYMBOL: BTCUSDT
+        TRADE_QUOTE_AMOUNT: "5.0"
+        MAX_DAILY_LOSS_PCT: "2.0"
+        MAX_TRADES_PER_DAY: "3"
+        OPENAI_MODEL: gpt-4.1-mini
+        OPENAI_API_URL: https://api.openai.com/v1/chat/completions
+        DYNAMODB_TABLE_TRADES: gkx_crypto_trades
+        DYNAMODB_TABLE_SIGNALS: gkx_crypto_signals
+
+Resources:
+  # Tabla DynamoDB para trades
+  TradesTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: gkx_crypto_trades
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: symbol
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: N
+        - AttributeName: day
+          AttributeType: S
+      KeySchema:
+        - AttributeName: symbol
+          KeyType: HASH
+        - AttributeName: timestamp
+          KeyType: RANGE
+      GlobalSecondaryIndexes:
+        - IndexName: gsi_trades_by_day
+          KeySchema:
+            - AttributeName: day
+              KeyType: HASH
+            - AttributeName: timestamp
+              KeyType: RANGE
+          Projection:
+            ProjectionType: ALL
+
+  # Tabla DynamoDB para signals
+  SignalsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: gkx_crypto_signals
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: day
+          AttributeType: S
+        - AttributeName: timestamp
+          AttributeType: N
+      KeySchema:
+        - AttributeName: day
+          KeyType: HASH
+        - AttributeName: timestamp
+          KeyType: RANGE
+
+  # Función Lambda principal
+  TradingHandlerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: gkx-crypto-bot-trading-handler
+      CodeUri: .
+      Handler: com.gkx.cryptobot.lambda.TradingHandler::handleRequest
+      Runtime: java21
+      Architectures:
+        - arm64
+      SnapStart:
+        ApplyOn: PublishedVersions
+      Timeout: 60
+      MemorySize: 512
+      Environment:
+        Variables:
+          SYMBOL: !Ref Symbol
+          TRADE_QUOTE_AMOUNT: !Ref TradeQuoteAmount
+          MAX_DAILY_LOSS_PCT: !Ref MaxDailyLossPct
+          MAX_TRADES_PER_DAY: !Ref MaxTradesPerDay
+          OPENAI_MODEL: !Ref OpenAiModel
+          OPENAI_API_URL: !Ref OpenAiApiUrl
+          DYNAMODB_TABLE_TRADES: !Ref TradesTable
+          DYNAMODB_TABLE_SIGNALS: !Ref SignalsTable
+          BINANCE_API_KEY: !Ref BinanceApiKey
+          BINANCE_API_SECRET: !Ref BinanceApiSecret
+          OPENAI_API_KEY: !Ref OpenAiApiKey
+      Policies:
+        - DynamoDBCrudPolicy:
+            TableName: !Ref TradesTable
+        - DynamoDBCrudPolicy:
+            TableName: !Ref SignalsTable
+        - Version: '2012-10-17'
+          Statement:
+            - Effect: Allow
+              Action:
+                - logs:CreateLogGroup
+                - logs:CreateLogStream
+                - logs:PutLogEvents
+              Resource: '*'
+      Events:
+        ScheduledEvent:
+          Type: Schedule
+          Properties:
+            Schedule: rate(1 minute)
+            Description: Ejecuta el bot cada minuto
+            Enabled: true
+
+Parameters:
+  Symbol:
+    Type: String
+    Default: BTCUSDT
+    Description: Símbolo del par de trading (ej: BTCUSDT, ETHUSDT)
+  
+  TradeQuoteAmount:
+    Type: Number
+    Default: 5.0
+    Description: Monto en USDT para cada operación de compra
+  
+  MaxDailyLossPct:
+    Type: Number
+    Default: 2.0
+    Description: Porcentaje máximo de pérdida diaria permitida
+  
+  MaxTradesPerDay:
+    Type: Number
+    Default: 3
+    Description: Número máximo de trades permitidos por día
+  
+  OpenAiModel:
+    Type: String
+    Default: gpt-4.1-mini
+    Description: Modelo de OpenAI a utilizar
+  
+  OpenAiApiUrl:
+    Type: String
+    Default: https://api.openai.com/v1/chat/completions
+    Description: URL de la API de OpenAI
+  
+  BinanceApiKey:
+    Type: String
+    NoEcho: true
+    Description: API Key de Binance (se guarda en Secrets Manager o Parameter Store)
+  
+  BinanceApiSecret:
+    Type: String
+    NoEcho: true
+    Description: API Secret de Binance (se guarda en Secrets Manager o Parameter Store)
+  
+  OpenAiApiKey:
+    Type: String
+    NoEcho: true
+    Description: API Key de OpenAI (se guarda en Secrets Manager o Parameter Store)
+
+Outputs:
+  TradingHandlerFunctionArn:
+    Description: ARN de la función Lambda
+    Value: !GetAtt TradingHandlerFunction.Arn
+    Export:
+      Name: !Sub ${AWS::StackName}-TradingHandlerArn
+  
+  TradingHandlerFunctionName:
+    Description: Nombre de la función Lambda
+    Value: !Ref TradingHandlerFunction
+    Export:
+      Name: !Sub ${AWS::StackName}-TradingHandlerName
+  
+  TradesTableName:
+    Description: Nombre de la tabla de trades
+    Value: !Ref TradesTable
+    Export:
+      Name: !Sub ${AWS::StackName}-TradesTableName
+  
+  SignalsTableName:
+    Description: Nombre de la tabla de signals
+    Value: !Ref SignalsTable
+    Export:
+      Name: !Sub ${AWS::StackName}-SignalsTableName
+
